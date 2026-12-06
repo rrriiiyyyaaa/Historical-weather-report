@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Historical Weather Data Analysis &amp; PDF Report Generator</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_v) }}" />
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+</head>
+
+<body>
+  <div class="sky-backdrop" aria-hidden="true"></div>
+  <div class="sky-scrim" aria-hidden="true"></div>
+
+  <div class="page-shell">
+    <!-- Hero Glassmorphism Stage -->
+    <section id="hero-stage" class="hero-stage glass-frame" data-weather-theme="mild">
+      <!-- Main Hero Atmospheric Weather Display -->
+      <div class="hero-main">
+        <div class="hero-topbar">
+          <div class="hero-actions">
+            <button type="button" id="focus-search-btn" class="glass-icon-btn" title="Search city &amp; dates"
+              aria-label="Focus city search">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+            </button>
+            <button type="button" id="download-pdf-btn" class="glass-pill-btn primary-pill" disabled>Download PDF
+              Report</button>
+            <button type="button" id="download-csv-btn" class="glass-pill-btn" disabled>Export CSV</button>
+          </div>
+        </div>
+
+        <div class="hero-middle-grid">
+          <div class="hero-center">
+            <div class="location-line">
+              <svg class="pin-icon" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path
+                  d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5A2.5 2.5 0 1 1 12 6.5a2.5 2.5 0 0 1 0 5z" />
+              </svg>
+              <span id="resolved-city-name">{{ preset_cities[0] }}</span>
+              <span id="resolved-date-span" class="date-span">({{ default_start }} to {{ default_end }})</span>
+              <span id="cache-badge" class="source-pill">Open-Meteo</span>
+            </div>
+
+            <div class="temp-showcase">
+              <div id="hero-avg-temp" class="hero-temp">—°</div>
+              <div class="hl-stack">
+                <div class="hl-pill"><span>H</span><strong id="hero-max-temp">—°</strong></div>
+                <div class="hl-pill"><span>L</span><strong id="hero-min-temp">—°</strong></div>
+              </div>
+            </div>
+
+            <div id="hero-condition" class="hero-headline">
+              Period Weather<br />Summary
+            </div>
+            <p id="hero-period-stats" class="hero-period-stats">Loading period metrics…</p>
+            <p id="resolved-meta" class="hero-meta">Select a city and date range below to analyze historical weather.</p>
+          </div>
+
+          <div id="hero-weather-scene" class="hero-scene" aria-hidden="true"></div>
+        </div>
+
+        <div class="hero-bottom">
+          <div class="recent-header">
+            <span>Recently Searched</span>
+            <a href="#controls-card" class="see-all-link">Configure &gt;</a>
+          </div>
+          <div id="recent-cards" class="recent-grid"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Query & Multi-City Comparison Controls -->
+    <section id="controls-card" class="glass-card controls-card">
+      <form id="weather-form" class="controls-grid">
+        <div class="field-group">
+          <label for="preset-city">Quick Select City</label>
+          <select id="preset-city">
+            <option value="">-- Choose a preset or type below --</option>
+            {% for city in preset_cities %}
+            <option value="{{ city }}" {% if loop.first %}selected{% endif %}>{{ city }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="city-input">City Name <span class="required">*</span></label>
+          <input type="text" id="city-input" name="city" list="city-suggestions" value="{{ preset_cities[0] }}"
+            placeholder="e.g., Kharagpur, West Bengal, India" required />
+        </div>
+
+        <div class="field-group">
+          <label for="start-date">Start Date <span class="required">*</span></label>
+          <input type="date" id="start-date" name="start_date" value="{{ default_start }}" required />
+        </div>
+
+        <div class="field-group">
+          <label for="end-date">End Date <span class="required">*</span></label>
+          <input type="date" id="end-date" name="end_date" value="{{ default_end }}" required />
+        </div>
+
+        <div class="field-group period-group">
+          <label>Quick Period</label>
+          <div class="period-pills" id="period-presets">
+            <button type="button" class="period-pill" data-days="7">7D</button>
+            <button type="button" class="period-pill active" data-days="30">30D</button>
+            <button type="button" class="period-pill" data-days="90">90D</button>
+            <button type="button" class="period-pill" data-days="365">1Y</button>
+          </div>
+        </div>
+
+        <div class="field-group compare-group">
+          <label for="compare-city-input">Compare With Cities (Optional — add one or more)</label>
+          <div class="compare-input-row">
+            <input type="text" id="compare-city-input" list="city-suggestions"
+              placeholder="Type or pick a city (e.g., New Delhi, India) and click + Add" />
+            <button type="button" id="add-compare-btn" class="glass-btn-outline">+ Add</button>
+          </div>
+          <div id="compare-chips" class="chips-wrap"></div>
+          <datalist id="city-suggestions">
+            {% for city in preset_cities %}
+            <option value="{{ city }}"></option>
+            {% endfor %}
+          </datalist>
+        </div>
+
+        <div class="actions-group">
+          <button type="submit" id="analyze-btn" class="glass-btn-primary">Analyze Weather</button>
+        </div>
+      </form>
+
+      <div id="status-banner" class="status-banner hidden"></div>
+    </section>
+
+    <!-- Detailed Analysis Dashboard -->
+    <main id="results-section" class="results-stack hidden">
+      <div class="kpi-grid">
+        <div class="glass-card kpi-card">
+          <span class="kpi-label">Avg Temperature</span>
+          <strong class="kpi-value" id="kpi-avg-temp">—</strong>
+          <span class="kpi-sub" id="kpi-temp-trend">—</span>
+        </div>
+        <div class="glass-card kpi-card">
+          <span class="kpi-label">Max / Min Temp</span>
+          <strong class="kpi-value" id="kpi-max-min-temp">—</strong>
+          <span class="kpi-sub" id="kpi-temp-dates">—</span>
+        </div>
+        <div class="glass-card kpi-card">
+          <span class="kpi-label">Avg Relative Humidity</span>
+          <strong class="kpi-value" id="kpi-humidity">—</strong>
+          <span class="kpi-sub" id="kpi-humidity-range">—</span>
+        </div>
+        <div class="glass-card kpi-card">
+          <span class="kpi-label">Total / Peak Rainfall</span>
+          <strong class="kpi-value" id="kpi-rainfall">—</strong>
+          <span class="kpi-sub" id="kpi-rain-days">—</span>
+        </div>
+      </div>
+
+      <section class="glass-card">
+        <h3>Key Observations &amp; Weather Patterns</h3>
+        <ul id="observations-list" class="observations-list"></ul>
+      </section>
+
+      <section id="comparison-section" class="glass-card hidden">
+        <h3>Multi-City Comparison</h3>
+        <div class="table-wrap">
+          <table id="comparison-table">
+            <thead>
+              <tr>
+                <th>City</th>
+                <th>Days</th>
+                <th>Avg Temp (°C)</th>
+                <th>Max (°C)</th>
+                <th>Min (°C)</th>
+                <th>Avg Humidity (%)</th>
+                <th>Total Rain (mm)</th>
+                <th>Trend</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+        <div class="comparison-charts-grid">
+          <div id="chart-comparison" class="chart-box"></div>
+          <div id="chart-comparison-rainfall" class="chart-box"></div>
+        </div>
+      </section>
+
+      <div class="charts-grid">
+        <section class="glass-card">
+          <div id="chart-temperature" class="chart-box"></div>
+        </section>
+        <section class="glass-card">
+          <div id="chart-rainfall" class="chart-box"></div>
+        </section>
+        <section class="glass-card">
+          <div id="chart-humidity" class="chart-box"></div>
+        </section>
+      </div>
+
+      <section class="glass-card">
+        <h3>Daily Processed Weather Records</h3>
+        <div class="table-wrap">
+          <table id="records-table">
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Max Temp (°C)</th>
+                <th>Min Temp (°C)</th>
+                <th>Mean Temp (°C)</th>
+                <th>Humidity (%)</th>
+                <th>Precipitation (mm)</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="{{ url_for('static', filename='js/app.js', v=asset_v) }}"></script>
+</body>
+
+</html>
